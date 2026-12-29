@@ -1,0 +1,16 @@
+/build/
+/zig-*/
+/.zig*
+/.test-deps/
+/evidence/
+__pycache__/
+*.pyc
+*.key
+*.pem
+*.ppk
+id_*
+.env*
+*.log
+*.raw
+*.serial
+*.local.json

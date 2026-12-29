@@ -1,0 +1,10 @@
+{
+  "model": "EY21", "serialPrefix": "B024", "codename": "Celeste", "platform": "Yoshime",
+  "firmware": "5.6.1.1", "kernel": "2.6.31-rt11-lab126", "machine": "armv7l",
+  "ramMiB": 256, "swapMiB": 0, "storage": "/mnt/us", "busybox": "1.17.1",
+  "display": {"width": 758, "height": 1024, "stride": 768, "rotation": 3,
+              "format": "Y8", "ppi": 212, "reserveTop": 37, "pan": [0, 0]},
+  "fbink": {"path": "/mnt/us/libkh/bin/fbink", "version": "1.25.0"},
+  "touch": {"path": "/dev/input/event0", "driver": "cyttsp", "calibration": null},
+  "sessionSeconds": 60
+}
