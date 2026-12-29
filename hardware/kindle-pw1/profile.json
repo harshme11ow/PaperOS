@@ -1,10 +1,16 @@
 {
   "model": "EY21", "serialPrefix": "B024", "codename": "Celeste", "platform": "Yoshime",
   "firmware": "5.6.1.1", "kernel": "2.6.31-rt11-lab126", "machine": "armv7l",
+  "abi": {"cpu": "Cortex-A8", "isa": "ARMv7-A", "elf": "ELF32 LE EABI5",
+          "loader": "/lib/ld-linux.so.3", "libc": "glibc 2.12.1"},
   "ramMiB": 256, "swapMiB": 0, "storage": "/mnt/us", "busybox": "1.17.1",
   "display": {"width": 758, "height": 1024, "stride": 768, "rotation": 3,
               "format": "Y8", "ppi": 212, "reserveTop": 37, "pan": [0, 0]},
   "fbink": {"path": "/mnt/us/libkh/bin/fbink", "version": "1.25.0"},
-  "touch": {"path": "/dev/input/event0", "driver": "cyttsp", "calibration": null},
+  "touch": {"path": "/dev/input/event0", "driver": "cyttsp", "evdev": "1.0.0",
+            "x": {"code": 53, "range": [0, 758]}, "y": {"code": 54, "range": [0, 1024]},
+            "contactCode": 330, "eventBytes": 16,
+            "observedPortrait": {"swap": false, "invertX": false, "invertY": false},
+            "calibration": null},
   "sessionSeconds": 60
 }
