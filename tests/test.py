@@ -109,7 +109,7 @@ def native_display():
             cpu.mem_write(b, bytes(4))
             return 42
         else:
-            assert code in (143, 6, 10, 20, 27)
+            assert code in (143, 6, 10, 20, 104)
         return 0
 
     args = ("display", "Monday, 28 December", "08:31")

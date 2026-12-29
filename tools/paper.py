@@ -160,8 +160,8 @@ def run(mode):
         if not re.fullmatch(r"[A-Za-z]+, [0-9]{2} [A-Za-z]+", date):
             raise ValueError("Use an English date locale")
         command += f" {mode} '{date}' '{stamp:%H:%M}'"
-    if mode == "sample":
-        command += " sample"
+    if mode in ("sample", "info"):
+        command += " " + mode
     if mode == "shell":
         calibration = json.loads((EVIDENCE / "calibration.json").read_text())
         if set(calibration) != {"swap", "invertX", "invertY"} or any(
@@ -180,7 +180,7 @@ def run(mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["check", "deploy", "verify", "rollback", "uninstall",
-                                          "probe", "display", "sample", "shell", "capture", "logs"])
+                                          "probe", "display", "sample", "info", "shell", "capture", "logs"])
     parser.add_argument("target", nargs="?")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()

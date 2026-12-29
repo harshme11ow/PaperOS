@@ -26,7 +26,8 @@ def ssh(script, data=None, timeout=20):
             if b"Host key verification failed" in result.stderr:
                 raise RuntimeError("Host key verification failed. Check the pinned host key.")
             raise RuntimeError("SSH transport or authentication failed. Check device state.")
-        raise RuntimeError(f"SSH or remote command failed ({result.returncode}). Verify device state.")
+        detail = result.stdout.decode("ascii", "replace")[:512] if script.endswith((" sample", " info")) else ""
+        raise RuntimeError(f"SSH or remote command failed ({result.returncode}). {detail}")
     return result.stdout
 
 
