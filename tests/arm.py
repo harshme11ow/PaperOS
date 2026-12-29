@@ -40,7 +40,7 @@ def execute(name, syscall, args=()):
             machine.reg_write(UC_ARM_REG_R0, syscall(machine, code, a, b, c))
 
     cpu.hook_add(UC_HOOK_INTR, interrupt)
-    cpu.emu_start(entry, 0, count=100_000_000)
+    cpu.emu_start(entry, 0, count=400_000_000)
     assert len(exits) == 1, "No clean exit"
     return exits[0]
 

@@ -2,6 +2,7 @@
 from datetime import datetime
 import ctypes as c
 import io
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -152,6 +153,60 @@ def transactions():
     print("Integrity, rollback plan, dry runs, capture and profile checks passed")
 
 
+def native_input():
+    events = []
+    for x, y in [(100, 400), (100, 920), (100, 920)]:
+        events.extend([(3, 57, 0), (3, 53, x), (3, 54, y), (1, 330, 1), (0, 0, 0),
+                       (3, 57, -1), (1, 330, 0), (0, 0, 0)])
+    log = bytearray()
+    time_ms = 0
+    def linux(cpu, code, a, b, c):
+        nonlocal time_ms
+        if code == 5:
+            return 8
+        if code == 54:
+            request = b & 255
+            if request == 6:
+                cpu.mem_write(c, b"cyttsp\0")
+            elif request >= 64:
+                limit = {0: 758, 1: 1024, 47: 15, 53: 758, 54: 1024, 57: 16}[request - 64]
+                cpu.mem_write(c, struct.pack("<5i", 0, 0, limit, 0, 0))
+            else:
+                values = {1: (65536,), 32: (11,), 33: (0,) * 10 + (0x6420, 0), 35: (3, 0x2608000)}
+                cpu.mem_write(c, struct.pack("<" + "I" * len(values[request]), *values[request]))
+        elif code == 263:
+            cpu.mem_write(b, struct.pack("<ii", time_ms // 1000, time_ms % 1000 * 1000000))
+        elif code == 168:
+            if not events:
+                time_ms += c
+                return 0
+            time_ms += 50
+            return 1
+        elif code == 3:
+            cpu.mem_write(b, struct.pack("<iiHHi", 0, 0, *events.pop(0)))
+            return 16
+        elif code == 4:
+            if a == 1:
+                log.extend(cpu.mem_read(b, c))
+            return c
+        elif code == 2:
+            return 42
+        elif code == 114:
+            cpu.mem_write(b, bytes(4))
+            return 42
+        else:
+            assert code in (143, 6, 10, 20, 104)
+        return 0
+
+    args = ("shell", "Monday, 28 December", "08:31", "0", "0", "0")
+    assert arm.execute("paperos", linux, args) == 0
+    assert not events and log.endswith(b"exit\n")
+    time_ms = 0
+    assert arm.execute("paperos", linux, args) == 0
+    assert log.endswith(b"expired\n") and time_ms == 59000
+    print("Native evdev replay, explicit exit and timeout passed")
+
+
 if __name__ == "__main__":
     before = [paper.package(name)[0] for name in ("probe", "paperos")]
     subprocess.run([sys.executable, "tools/build.py"], cwd=ROOT, check=True)
@@ -161,4 +216,5 @@ if __name__ == "__main__":
     arm.probe()
     ui()
     native_display()
+    native_input()
     transactions()

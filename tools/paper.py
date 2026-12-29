@@ -13,6 +13,7 @@ from device import EVIDENCE, digest, ssh
 
 VERSION = "0.1.0"
 ROOT = "/mnt/us/paperos"
+LAUNCHER = "/mnt/us/documents/PaperOS.sh"
 PROBE = b"PaperOS probe 0.1.0\nLinux 2.6.31-rt11-lab126 armv7l\n"
 POINT = re.compile(r"backup-[a-f0-9]{12}")
 MANIFEST = re.compile(rb"PaperOS 0\.1\.0 (probe|paperos) ([a-f0-9]{64}) ([1-9][0-9]{0,7})\n")
@@ -104,6 +105,8 @@ def deploy(name, dry):
     print("Install", manifest.decode().strip(), "over", old.decode().strip() or "empty")
     if old == manifest or dry:
         return
+    if launcher_status():
+        raise ValueError("Remove the pinned launcher before changing the active binary")
     token = uuid.uuid4().hex[:12]
     stage, backup = "stage-" + token, "backup-" + token
     ssh(f"""
@@ -128,6 +131,8 @@ def restore(point, dry):
     backup = "backup-" + uuid.uuid4().hex[:12]
     print("Restore", point, "retaining active files as", backup)
     if not dry:
+        if launcher_status():
+            raise ValueError("Remove the pinned launcher before restoring a backup")
         ssh(switch(point, new, old, backup))
         if installed() != new:
             raise ValueError("Rollback verification failed")
@@ -140,10 +145,56 @@ def uninstall(dry):
     backup = "backup-" + uuid.uuid4().hex[:12]
     print("Deactivate into", backup)
     if not dry:
+        if launcher_status():
+            launcher(False, remove=True)
         ssh(GUARD + HASH + verify_script("current", old) +
             f"test ! -e {backup}\nmv current {backup}\n")
         if installed():
             raise ValueError("Uninstall verification failed")
+
+
+def calibration_flags():
+    calibration = json.loads((EVIDENCE / "calibration.json").read_text())
+    if set(calibration) != {"swap", "invertX", "invertY"} or any(
+            type(v) != bool for v in calibration.values()):
+        raise ValueError("Expected witnessed calibration flags")
+    return " ".join(str(int(calibration[k])) for k in ("swap", "invertX", "invertY"))
+
+
+def launcher_status():
+    return ssh(f"""test ! -L {LAUNCHER}
+if [ -e {LAUNCHER} ]; then
+    test -f {LAUNCHER} && test -s {LAUNCHER} || exit 1
+    busybox dd if={LAUNCHER} bs=4096 count=1 2>/dev/null
+fi
+""")
+
+
+def launcher(dry, remove=False):
+    _, manifest = package("paperos")
+    if installed() != manifest:
+        raise ValueError("Launcher requires the verified local shell")
+    body = ("#!/bin/sh\nset -e\nexport LC_ALL=C\n" + GUARD + HASH +
+            verify_script("current", manifest) +
+            'test ! -L library.log\n'
+            './current/paperos shell "$(date \'+%A, %d %B\')" "$(date +%H:%M)" ' +
+            calibration_flags() + ' >library.log 2>&1\n').encode()
+    old = launcher_status()
+    if old and old != body:
+        raise ValueError("Launcher conflict. Preserve the existing file.")
+    print("Remove" if remove else "Install", LAUNCHER, digest(body))
+    if dry or bool(old) != remove:
+        return
+    if remove:
+        ssh(GUARD + HASH + f"test \"$(hash_file {LAUNCHER})\" = {digest(body)}\n"
+            f"mv {LAUNCHER} launcher-{uuid.uuid4().hex[:12]}")
+    else:
+        stage = "launcher-" + uuid.uuid4().hex[:12]
+        ssh(GUARD + HASH + f"test ! -e {LAUNCHER}\nset -C\ncat > {stage}\n"
+            f"test \"$(hash_file {stage})\" = {digest(body)}\nchmod 755 {stage}\n"
+            f"mv {stage} {LAUNCHER}\n", body)
+    if launcher_status() != (b"" if remove else body):
+        raise ValueError("Launcher readback failed")
 
 
 def run(mode):
@@ -163,11 +214,7 @@ def run(mode):
     if mode in ("sample", "info"):
         command += " " + mode
     if mode == "shell":
-        calibration = json.loads((EVIDENCE / "calibration.json").read_text())
-        if set(calibration) != {"swap", "invertX", "invertY"} or any(
-                type(v) != bool for v in calibration.values()):
-            raise ValueError("Expected witnessed calibration flags")
-        command += " " + " ".join(str(int(calibration[k])) for k in ("swap", "invertX", "invertY"))
+        command += " " + calibration_flags()
     output = ssh(GUARD + HASH + verify_script("current", manifest) + command, timeout=70)
     if mode == "probe" and output != PROBE:
         raise ValueError("Unexpected native probe response")
@@ -180,7 +227,8 @@ def run(mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["check", "deploy", "verify", "rollback", "uninstall",
-                                          "probe", "display", "sample", "info", "shell", "capture", "logs"])
+                                          "probe", "display", "sample", "info", "shell", "capture", "logs",
+                                          "launcher", "remove-launcher", "library-log"])
     parser.add_argument("target", nargs="?")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -188,7 +236,7 @@ def main():
         for file in sorted(EVIDENCE.glob("*.log")):
             print(file.name, file.read_text(encoding="ascii"))
         return
-    if args.dry_run and args.action not in ("deploy", "rollback", "uninstall"):
+    if args.dry_run and args.action not in ("deploy", "rollback", "uninstall", "launcher", "remove-launcher"):
         parser.error("Dry run applies to installation changes only")
     device.verify()
     if args.action in ("check", "deploy"):
@@ -206,6 +254,10 @@ def main():
         uninstall(args.dry_run)
     elif args.action == "capture":
         device.capture()
+    elif args.action in ("launcher", "remove-launcher"):
+        launcher(args.dry_run, args.action == "remove-launcher")
+    elif args.action == "library-log":
+        print(ssh("cd /mnt/us/paperos; busybox dd if=library.log bs=4096 count=1 2>/dev/null").decode())
     else:
         run(args.action)
 
