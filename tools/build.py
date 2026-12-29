@@ -44,8 +44,9 @@ def compile_c(args):
 
 def native(name, sources):
     output = OUT / name
-    compile_c(["-target", "arm-linux-musleabi", "-mcpu=cortex_a8", "-marm",
-               "-mfloat-abi=soft", "-ffreestanding", "-fno-stack-protector",
+    compile_c(["-target", "arm-linux-musleabi", "-mcpu=cortex_a8-neon", "-marm",
+               "-mfloat-abi=soft", "-fno-vectorize", "-fno-slp-vectorize",
+               "-ffreestanding", "-fno-stack-protector",
                "-fno-builtin", "-nostdlib", "-static", "-no-pie", "-Wl,--build-id=none",
                "-Wl,-s", "-Wl,-e,_start", "src/platform/start.S", *sources, "-o", str(output)])
     data = output.read_bytes()
