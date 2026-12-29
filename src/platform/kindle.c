@@ -31,18 +31,12 @@ static void pause_ms(int ms) {
     call(162, t, 0, 0, 0);
 }
 
-static int display(const char *date, const char *clock) {
-    draw(&session, frame, date, clock);
-    int fd = call(5, IMAGE, 1 | 64 | 128, 0600, 0);
-    if (fd < 0) return -1;
-    int failed = png(fd, frame);
-    if (call(6, fd, 0, 0, 0) < 0) failed = 1;
+static int fbink(const char **argv) {
     int parent = call(20, 0, 0, 0, 0);
-    int pid = failed || !remaining() ? -1 : call(2, 0, 0, 0, 0);
+    int pid = !remaining() ? -1 : call(2, 0, 0, 0, 0);
     if (!pid) {
         /* Kill the renderer if its parent dies, including the fork/prctl race. */
         if (call(172, 1, 9, 0, 0) == 0 && call(64, 0, 0, 0, 0) == parent) {
-            const char *argv[] = {FBINK, "-q", "-f", "-w", "-g", "file=" IMAGE, 0};
             const char *env[] = {"PATH=/bin:/usr/bin", "LD_LIBRARY_PATH=/mnt/us/libkh/lib", 0};
             call(11, FBINK, argv, env, 0);
         }
@@ -64,8 +58,21 @@ static int display(const char *date, const char *clock) {
         }
         pause_ms(40);
     }
-    if (call(10, IMAGE, 0, 0, 0) < 0) return -1;
     return result;
+}
+
+static int display(const char *date, const char *clock, int initial) {
+    draw(&session, frame, date, clock);
+    int fd = call(5, IMAGE, 1 | 64 | 128, 0600, 0);
+    if (fd < 0) return -1;
+    int failed = png(fd, frame);
+    if (call(6, fd, 0, 0, 0) < 0) failed = 1;
+    const char *image[] = {FBINK, "-q", "-f", "-w", "-g", "file=" IMAGE, 0};
+    const char *update[] = {FBINK, "-q", "-w", "-g", "file=" IMAGE, 0};
+    const char *refresh[] = {FBINK, "-q", "-f", "-w", "-W", "GC16", "-s", 0};
+    if (!failed) failed = fbink(initial ? image : update);
+    if (call(10, IMAGE, 0, 0, 0) < 0 || failed) return -1;
+    return initial ? fbink(refresh) : 0;
 }
 
 /* ARM32 Linux input ABI. Require the kernel's event version and device identity. */
@@ -133,7 +140,7 @@ static int input(int fd, const Calibration *cal, const char *date, const char *c
         map_point(cal, x, y, &px, &py);
         sent = contact;
         if (touch(&session, px, py, contact, now()) && session.page != EXIT &&
-            display(date, clock)) return -1;
+            display(date, clock, 0)) return -1;
         if (!contact) x = y = -1;
     }
     return 0;
@@ -163,7 +170,7 @@ int entry(long *stack) {
     /* Leave one second for renderer teardown before the hard alarm. */
     deadline = session.started + (sample ? 15000 : (SESSION - 1) * 1000);
     call(27, SESSION, 0, 0, 0);
-    if (!interactive && !sample) return display(argv[2], argv[3]) ? 5 : 0;
+    if (!interactive && !sample) return display(argv[2], argv[3], 1) ? 5 : 0;
     int fd = call(5, DEVICE, 2048, 0, 0);
     Axis x, y;
     int supported = fd < 0 ? -1 : capabilities(fd, &x, &y);
@@ -173,7 +180,7 @@ int entry(long *stack) {
     Calibration cal = {x.min, x.max, y.min, y.max, parse(argv[4]), parse(argv[5]), parse(argv[6])};
     int px, py;
     if (!map_point(&cal, x.min, y.min, &px, &py)) return 2;
-    if (display(argv[2], argv[3]) || input(fd, &cal, argv[2], argv[3])) return 7;
+    if (display(argv[2], argv[3], 1) || input(fd, &cal, argv[2], argv[3])) return 7;
     say(session.page == EXIT ? "exit\n" : "expired\n");
     return 0;
 }

@@ -114,7 +114,7 @@ def native_display():
 
     args = ("display", "Monday, 28 December", "08:31")
     assert arm.execute("paperos", linux, args) == 0
-    assert called[-1] == 10
+    assert called.count(2) == 2 and called.count(10) == 1
     image = Image.open(io.BytesIO(data))
     s = Session()
     C.start(s, 0)
